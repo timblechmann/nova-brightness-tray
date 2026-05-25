@@ -1,0 +1,12 @@
+[package]
+name = "nova-brightness-tray"
+version = "0.1.0"
+edition = "2024"
+description = "macOS menu bar brightness control for all displays"
+
+[dependencies]
+objc2 = "0.6.4"
+libc = "0.2"
+
+[build-dependencies]
+png = "0.17"

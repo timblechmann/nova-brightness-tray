@@ -2,8 +2,7 @@
 
 use std::ffi::CString;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 use objc2::encode::{Encode, Encoding};
 
@@ -88,35 +87,6 @@ unsafe impl Sync for SliderPtr {}
 static SLIDER_REFS: Mutex<Vec<SliderPtr>> = Mutex::new(Vec::new());
 static POLL_TIMER: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static DISPLAYS_DIRTY: AtomicBool = AtomicBool::new(false);
-
-// Throttle: max 10 writes/sec per display (100ms cooldown)
-const COOLDOWN_MS: u64 = 100;
-static WRITE_COOLDOWN: [AtomicU64; 8] = [
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-    AtomicU64::new(0),
-];
-
-fn write_throttled(tag: usize) -> bool {
-    if tag >= WRITE_COOLDOWN.len() {
-        return false;
-    }
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
-    let last = WRITE_COOLDOWN[tag].load(Ordering::Relaxed);
-    if now - last < COOLDOWN_MS {
-        return true;
-    }
-    WRITE_COOLDOWN[tag].store(now, Ordering::Relaxed);
-    false
-}
 
 // ---- NSString helpers ----
 
@@ -396,10 +366,7 @@ extern "C-unwind" fn slider_callback(_this: &NSObject, _cmd: Sel, sender: &NSObj
     let mut displays = DISPLAYS.lock().unwrap();
     if let Some(display) = displays.get_mut(tag as usize) {
         display.brightness = value;
-        // Throttle hardware writes to 10/sec to reduce I2C wakeups
-        if !write_throttled(tag as usize) {
-            brightness::set_brightness(display.id, value);
-        }
+        brightness::set_brightness(display.id, value);
     }
 }
 
